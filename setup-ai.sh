@@ -329,10 +329,12 @@ patch_addon() {
   fi
 
   if [[ "$ENABLE_AST_GREP" == 1 ]]; then
-    "$ROOT_DIR/.opencode/install.sh" --project "$project" --enable-ast-grep
+    local install_args=(--project "$project" --enable-ast-grep)
   else
-    "$ROOT_DIR/.opencode/install.sh" --project "$project"
+    local install_args=(--project "$project")
   fi
+  [[ "$ASSUME_YES" == 1 ]] && install_args+=(--yes)
+  "$ROOT_DIR/.opencode/install.sh" "${install_args[@]}"
   ok "OpenCode V2 addon installed in $project/.opencode"
 }
 

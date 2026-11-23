@@ -66,9 +66,11 @@ curl -fsSL https://raw.githubusercontent.com/logxel/agents-tools/main/.opencode/
 
 User-wide installation preserves existing providers and MCP servers. For
 non-interactive runs, add `--yes` only when the migration or installation has
-been approved. When a project already has `.opencode`, the installer backs it
-up, refreshes same-named addon files, preserves unrelated files, and merges
-configuration defaults without replacing project values.
+been approved. The installer asks before using a symlinked target or parent
+folder; `--yes` approves those links for non-interactive runs. When a project
+already has `.opencode`, the installer backs it up, refreshes same-named addon
+files, preserves unrelated files, and merges configuration defaults without
+replacing project values.
 
 If OpenCode is installed in a standard user bin directory that is missing from
 your zsh or Bash `PATH`, the setup script adds those directories to `~/.zshrc`

@@ -69,4 +69,5 @@ fi
 bash "$TEMP_DIR/setup-ai.sh" "${SETUP_ARGS[@]}"
 INSTALL_ARGS=(--user)
 [[ "$ENABLE_AST_GREP" == 1 ]] && INSTALL_ARGS+=(--enable-ast-grep)
+[[ "$ASSUME_YES" == 1 ]] && INSTALL_ARGS+=(--yes)
 bash "$TEMP_DIR/.opencode/install.sh" "${INSTALL_ARGS[@]}"

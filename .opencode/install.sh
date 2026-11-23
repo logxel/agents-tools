@@ -6,6 +6,56 @@ ADDON_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 PROJECT_DIR=""
 USER_MODE=0
 ENABLE_AST_GREP=0
+ASSUME_YES=0
+APPROVED_SYMLINKS=()
+
+confirm_symlink() {
+  local path="$1"
+  local action="$2"
+  local answer
+  local approved
+
+  [[ -L "$path" ]] || return 0
+  if [[ "$ASSUME_YES" == 1 ]]; then
+    return 0
+  fi
+  for approved in "${APPROVED_SYMLINKS[@]}"; do
+    [[ "$approved" == "$path" ]] && return 0
+  done
+
+  if [[ ! -r /dev/tty ]]; then
+    printf 'ERROR: %s is a symlink. Re-run interactively to confirm, or pass --yes to allow it.\n' "$path" >&2
+    return 1
+  fi
+
+  printf 'WARNING: %s is a symlink. %s? [y/N] ' "$path" "$action" > /dev/tty
+  IFS= read -r answer < /dev/tty || answer=""
+  case "$answer" in
+    y|Y|yes|YES|Yes)
+      APPROVED_SYMLINKS+=("$path")
+      return 0
+      ;;
+    *) printf 'Cancelled.\n' >&2; return 1 ;;
+  esac
+}
+
+confirm_parent_symlinks() {
+  local path="$1"
+  local parent="${path%/*}"
+  local current="/"
+  local part
+  local -a parts
+
+  [[ "$parent" != "$path" ]] || return 0
+  IFS='/' read -r -a parts <<< "${parent#/}"
+  for part in "${parts[@]}"; do
+    [[ -n "$part" ]] || continue
+    current="${current%/}/$part"
+    if [[ -L "$current" ]]; then
+      confirm_symlink "$current" "Use this linked directory while installing" || return 1
+    fi
+  done
+}
 
 usage() {
   cat <<'EOF'
@@ -17,7 +67,7 @@ Installs the complete native addon into a project that does not already have
 an .opencode directory, or merges/upgrades the addon in an existing setup.
 Existing project configuration takes precedence and is backed up before merging.
 Configuration merging uses Python 3 when available, with Node.js or Bun as fallbacks.
---yes is still accepted for compatibility; --enable-ast-grep is the opt-in.
+--yes confirms prompts, including symlinked install paths; --enable-ast-grep is the opt-in.
 EOF
 }
 
@@ -35,6 +85,7 @@ while [[ $# -gt 0 ]]; do
       ENABLE_AST_GREP=1
       ;;
     --yes)
+      ASSUME_YES=1
       ;;
     *)
       usage >&2
@@ -57,6 +108,10 @@ else
   TARGET_DIR="$PROJECT_DIR/.opencode"
 fi
 
+[[ "$TARGET_DIR" == /* ]] || TARGET_DIR="$PWD/$TARGET_DIR"
+
+confirm_parent_symlinks "$TARGET_DIR" || exit 1
+
 if [[ -d "$TARGET_DIR" && "$TARGET_DIR" -ef "$ADDON_DIR" ]]; then
   printf 'OpenCode V2 addon is already installed in %s\n' "$TARGET_DIR"
   exit 0
@@ -72,10 +127,7 @@ else
   exit 1
 fi
 
-if [[ -L "$TARGET_DIR" ]]; then
-  printf 'ERROR: refusing to merge through symlink %s\n' "$TARGET_DIR" >&2
-  exit 1
-fi
+confirm_symlink "$TARGET_DIR" "Merge into the linked directory" || exit 1
 if [[ -e "$TARGET_DIR" && ! -d "$TARGET_DIR" ]]; then
   printf 'ERROR: %s exists but is not a directory\n' "$TARGET_DIR" >&2
   exit 1
@@ -88,7 +140,8 @@ else
   BACKUP_PARENT="$STATE_HOME/agents-tools/opencode-backups"
   mkdir -p "$BACKUP_PARENT"
   BACKUP_DIR=$(mktemp -d "$BACKUP_PARENT/$(basename "$TARGET_DIR")-XXXXXXXX")
-  cp -a "$TARGET_DIR" "$BACKUP_DIR/.opencode"
+  mkdir "$BACKUP_DIR/.opencode"
+  cp -a "$TARGET_DIR/." "$BACKUP_DIR/.opencode/"
   printf 'Backed up existing configuration to %s/.opencode\n' "$BACKUP_DIR"
 
   while IFS= read -r -d '' source_file; do
@@ -103,8 +156,7 @@ else
       for part in "${parent_parts[@]}"; do
         parent="$parent/$part"
         if [[ -L "$parent" ]]; then
-          printf 'ERROR: refusing to follow symlink while merging %s\n' "$parent" >&2
-          exit 1
+          confirm_symlink "$parent" "Create or update addon files through this linked directory" || exit 1
         fi
         if [[ -e "$parent" && ! -d "$parent" ]]; then
           printf 'ERROR: cannot create addon directory over non-directory %s\n' "$parent" >&2
@@ -113,8 +165,7 @@ else
       done
     fi
     if [[ -L "$destination" ]]; then
-      printf 'ERROR: refusing to overwrite symlink %s\n' "$destination" >&2
-      exit 1
+      confirm_symlink "$destination" "Update the file at the link target" || exit 1
     fi
     if [[ -e "$destination" && ! -f "$destination" ]]; then
       printf 'ERROR: cannot merge addon file over non-file %s\n' "$destination" >&2
@@ -128,8 +179,8 @@ fi
 # The complete old directory is backed up above before retiring this old entry.
 OLD_SKILL="$TARGET_DIR/skills/opencode-v2-workflow/opencode-v2-workflow.md"
 if [[ -L "$OLD_SKILL" ]]; then
-  printf 'ERROR: refusing to remove symlink %s\n' "$OLD_SKILL" >&2
-  exit 1
+  confirm_symlink "$OLD_SKILL" "Remove this obsolete symlink" || exit 1
+  rm -- "$OLD_SKILL"
 fi
 if [[ -f "$OLD_SKILL" ]]; then
   rm -- "$OLD_SKILL"
