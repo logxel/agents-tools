@@ -85,10 +85,16 @@ of adding duplicate MCP servers. The repository templates keep external MCPs
 disabled by default. To opt in immediately, run only the commands you need:
 
 ```bash
+# Remote servers require --url; without it, a URL is treated as a local command.
 opencode mcp add context7 --global --url https://mcp.context7.com/mcp
 opencode mcp add playwright --global -- npx -y @playwright/mcp@latest --headless
 opencode mcp add deepwiki --global --url https://mcp.deepwiki.com/mcp
 ```
+
+For remote servers, do not pass the URL as a positional argument. Local commands
+go after `--` and are spawned directly (without a shell); if OpenCode reports
+`NotFound: ChildProcess.spawn`, ensure the executable is on OpenCode's `PATH` or
+use its absolute path.
 
 Check the connection state with `opencode mcp list`. Use `/mcps` inside
 OpenCode to complete OAuth authentication when requested. Playwright downloads

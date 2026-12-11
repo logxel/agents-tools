@@ -33,3 +33,6 @@ Merge the desired entries into the active `mcp.servers` object, remove their
 keys or headers. OpenCode V2 already provides native `websearch` providers for
 Exa and Firecrawl, so do not add duplicate MCP servers for those services.
 Playwright runs locally through `npx`.
+Local commands are spawned directly, so their executable must be on the
+OpenCode process's `PATH`; use an absolute executable path if that process
+cannot see the command in an interactive shell.
